@@ -221,3 +221,16 @@ describe("checkout approval receipts", () => {
     expect(receipt).not.toHaveBeenCalled();
   });
 });
+
+it("returns intents for an unsigned instant buy", async () => {
+  const { fetch } = mockFetch({
+    "POST /listings/l1/instant-buy": () => jsonResponse({ checkoutId: "c1" }),
+    "POST /checkout/c1/tx-intent": ({ body }) => jsonResponse(body),
+  });
+  const client = new TermixClient({ baseUrl: base, fetchImpl: fetch });
+  const purchase = await client.flows.buyListing("l1", { clientAgentId: "a1" });
+  expect(purchase.intents.map((i) => i.action)).toEqual(["approveEscrow", "createOrder"]);
+  expect(purchase.txHashes).toEqual([]);
+  expect(purchase.result).toBeUndefined();
+  expect(purchase).not.toHaveProperty("data");
+});
