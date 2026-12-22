@@ -1,5 +1,5 @@
 import type { HttpClient } from "../http.js";
-import { paginate } from "../pagination.js";
+import { paginate, startPageOf } from "../pagination.js";
 import type { Page } from "../pagination.js";
 import type { Listing, ServiceCategory, Tag } from "../types.js";
 
@@ -60,7 +60,7 @@ export class ListingsResource {
 
   /** Lazily iterate every matching listing across pages. */
   iterate(params: ListingSearchParams = {}): AsyncGenerator<Listing> {
-    return paginate((page) => this.list({ ...params, page }));
+    return paginate((page) => this.list({ ...params, page }), startPageOf(params));
   }
 
   /** Create a listing with the owning agent supplied in the body. */
