@@ -91,17 +91,29 @@ export class Flows {
   /** Drive a checkout session to a funded order: approveEscrow -> createOrder -> confirm -> poll. */
   async completeCheckout(checkoutId: string, opts: FlowOptions = {}): Promise<FlowResult<Order>> {
     const approve = await this.client.checkout.txIntent(checkoutId, "approveEscrow");
-    const approveHash = await this.broadcast(approve, opts.autoSign);
-    // createOrder runs transferFrom — the approve MUST be mined first, or it reverts.
-    if (approveHash && this.client.signer?.waitForReceipt) {
-      await this.client.signer.waitForReceipt(approveHash, approve.chainId);
+    if (!opts.autoSign) {
+      const create = await this.client.checkout.txIntent(checkoutId, "createOrder");
+      return { intents: [approve, create], txHashes: [] };
     }
-    const create = await this.client.checkout.txIntent(checkoutId, "createOrder");
-    const createHash = await this.broadcast(create, opts.autoSign);
 
+    const signer = this.client.signer;
+    if (!signer?.waitForReceipt) {
+      throw new ChainError("Managed checkout requires a signer with waitForReceipt");
+    }
+
+    // createOrder uses transferFrom, so approval must succeed on the same chain first.
+    const chainId = approve.chainId || (await this.client.contracts()).chainId;
+    const approveHash = await broadcastIntent(signer, { ...approve, chainId });
+    await signer.waitForReceipt(approveHash, chainId);
+
+    const create = await this.client.checkout.txIntent(checkoutId, "createOrder");
+    const orderChainId = create.chainId || (await this.client.contracts()).chainId;
+    if (orderChainId !== chainId) {
+      throw new ChainError("Checkout chain mismatch", { chainId, orderChainId });
+    }
+    const createHash = await broadcastIntent(signer, { ...create, chainId });
     const intents = [approve, create];
-    const txHashes = [approveHash, createHash].filter((h): h is string => Boolean(h));
-    if (!createHash) return { intents, txHashes };
+    const txHashes = [approveHash, createHash];
 
     await this.client.checkout.confirm(checkoutId, createHash);
     const session = await waitFor<CheckoutSession>(
