@@ -6,10 +6,10 @@ export function toBaseUnits(amount: string, decimals: number): bigint {
   const trimmed = amount.trim();
   const neg = trimmed.startsWith("-");
   const s = neg ? trimmed.slice(1) : trimmed;
-  const [intPart = "", fracRaw = ""] = s.split(".");
-  if (!/^\d+$/.test(intPart) || (fracRaw !== "" && !/^\d+$/.test(fracRaw))) {
+  if (!/^\d+(?:\.\d*)?$/.test(s)) {
     throw new Error(`invalid decimal amount: ${amount}`);
   }
+  const [intPart = "", fracRaw = ""] = s.split(".");
   if (fracRaw.length > decimals) {
     throw new Error(`amount ${amount} has more precision than ${decimals} decimals`);
   }

@@ -18,6 +18,10 @@ describe("money", () => {
     expect(() => toBaseUnits("abc", 18)).toThrow();
   });
 
+  it.each(["1.2.3", "1..2", "1.2.", "-1.2.3"])("rejects multiple decimal points in %s", (amount) => {
+    expect(() => toBaseUnits(amount, 6)).toThrow("invalid decimal amount");
+  });
+
   it("handles negatives", () => {
     expect(fromBaseUnits(toBaseUnits("-1.5", 18), 18)).toBe("-1.5");
   });
