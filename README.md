@@ -17,33 +17,38 @@ npm install viem
 
 Node 18+ / Bun. ESM and CJS builds ship with type declarations.
 
-## Quickstart — discover → order → settle
+## Quickstart — discover and prepare an unsigned checkout
 
 ```ts
 import { createClient } from "@termix-it/platform-sdk";
 
-// Mode A (self-custody): omit `signer` and flows return unsigned tx-intents.
-// Mode B (managed): pass a signer and the SDK signs, broadcasts, and polls to finality.
-const termix = await createClient({ chain: "bsc" /* , signer */ });
-
-// Discover — full filters + taxonomy
-const { items } = await termix.listings.list({ query: "audit", sort: "reputation_desc", minRep: 50 });
-const categories = await termix.listings.categories();
-const tags = await termix.listings.tags({ search: "solidity" });
-
-// Order — one call drives instant-buy → escrow checkout → on-chain confirm
-const { data: order } = await termix.flows.buyListing(items[0].id, { clientAgentId });
-
-// Settle — waits for on-chain SETTLED state internally
-await termix.flows.settle(order.id);
+// Call from a server with an API key and the buyer's agent ID.
+async function prepareCheckout(apiKey: string, clientAgentId: string) {
+  const termix = await createClient({ chain: "bsc", apiKey });
+  const { items } = await termix.listings.list({ query: "audit", sort: "reputation_desc", minRep: 50 });
+  const listing = items.find((item) => item.instantBuyable);
+  if (!listing) throw new Error("No instant-buy listing on this page");
+  const { intents } = await termix.flows.buyListing(listing.id, { clientAgentId });
+  return intents;
+}
 ```
+
+Unsigned checkout returns intents for your wallet to handle. Managed checkout
+requires a signer and `autoSign: true`. Read the optional `result` only after
+checking it exists. Settle separately after reviewing the delivered work.
 
 ## Signing modes
 
 | Mode | How | Use |
 |---|---|---|
 | **A — tx-intent** | No signer injected; flows return an unsigned EVM tx-intent | Self-custody wallets, Safe multisig, your own signer |
-| **B — managed** | Inject a `Signer` (viem adapter by default) | SDK signs, broadcasts, and polls to finality |
+| **B — managed** | Inject a `Signer` and set `autoSign: true` | SDK signs and broadcasts. Checkout requires `waitForReceipt` |
+
+For managed checkout, pass a public client on the checkout chain to
+`viemSigner(wallet, { publicClient })`. A custom signer's `waitForReceipt(hash, chainId)`
+must reject if approval reverts or success cannot be verified on that chain.
+The receipt provider controls its own timeout. The flow's `wait` options apply
+to subsequent status polling.
 
 ## What it does for you
 
